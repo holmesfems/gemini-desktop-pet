@@ -1,0 +1,50 @@
+{
+  "head_open": {
+    "width": 512,
+    "height": 356
+  },
+  "head_happy": {
+    "width": 512,
+    "height": 356
+  },
+  "head_blink": {
+    "width": 512,
+    "height": 356
+  },
+  "head_talk": {
+    "width": 512,
+    "height": 356
+  },
+  "head_error": {
+    "width": 512,
+    "height": 356
+  },
+  "body": {
+    "width": 432,
+    "height": 512
+  },
+  "back_hair": {
+    "width": 478,
+    "height": 512
+  },
+  "ear_l": {
+    "width": 208,
+    "height": 256
+  },
+  "ear_r": {
+    "width": 208,
+    "height": 256
+  },
+  "ahoge": {
+    "width": 208,
+    "height": 220
+  },
+  "tail": {
+    "width": 320,
+    "height": 223
+  },
+  "star": {
+    "width": 246,
+    "height": 256
+  }
+}

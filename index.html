@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Virtual Gemini</title>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="pet-canvas"></canvas>
+
+      <!-- Floating speech bubble (Antigravity status / Gemini streaming / pet reactions) -->
+      <div id="speech-bubble" class="speech-bubble hidden" role="status" aria-live="polite">
+        <div class="speech-header">
+          <span id="speech-state-dot" class="state-dot state-idle"></span>
+          <span id="speech-state-label" class="state-label">Virtual Gemini</span>
+          <button id="speech-close-btn" class="icon-btn" title="閉じる" aria-label="吹き出しを閉じる">×</button>
+        </div>
+        <div id="speech-content" class="speech-content"></div>
+      </div>
+
+      <!-- Compact Gemini quick-chat drawer -->
+      <div id="chat-panel" class="chat-panel hidden" aria-label="Gemini クイック会話">
+        <div class="chat-header">
+          <div class="chat-title-group">
+            <span class="gemini-sparkle">✦</span>
+            <span class="chat-title">Virtual Gemini</span>
+            <span id="api-status-badge" class="status-pill">Ready</span>
+          </div>
+          <div class="chat-actions">
+            <button id="chat-clear-btn" class="icon-btn" title="会話履歴をクリア">↺</button>
+            <button id="settings-open-btn" class="icon-btn" title="設定・Live2Dデバッグ">⚙</button>
+            <button id="chat-close-btn" class="icon-btn" title="閉じる">×</button>
+          </div>
+        </div>
+
+        <div id="chat-messages" class="chat-messages"></div>
+
+        <form id="chat-form" class="chat-form">
+          <textarea
+            id="chat-input"
+            class="chat-input"
+            rows="1"
+            placeholder="Geminiに話しかける… (Enter送信 / Shift+Enter改行)"
+          ></textarea>
+          <button id="chat-send-btn" type="submit" class="send-btn" title="送信">➤</button>
+        </form>
+      </div>
+
+      <!-- Compact Settings & Live2D Param Inspector Popover -->
+      <div id="settings-panel" class="settings-panel hidden" aria-label="設定">
+        <div class="settings-header">
+          <span class="settings-title">⚙ Virtual Gemini 設定</span>
+          <button id="settings-close-btn" class="icon-btn" title="閉じる">×</button>
+        </div>
+
+        <div class="settings-body">
+          <label class="field">
+            <span class="field-label">Gemini API Key <small id="env-key-hint"></small></span>
+            <input id="setting-api-key" type="password" placeholder="環境変数 GEMINI_API_KEY を使用中またはここに入力" />
+          </label>
+
+          <label class="field">
+            <span class="field-label">Gemini Model</span>
+            <input id="setting-model" type="text" placeholder="gemini-2.5-flash" />
+          </label>
+
+          <label class="field">
+            <span class="field-label">Live2D Model Path (.model3.json)</span>
+            <input id="setting-live2d-path" type="text" placeholder="空欄 = 内蔵Virtual Geminiアバター" />
+          </label>
+
+          <div class="field-row">
+            <label class="field">
+              <span class="field-label">Local API Port</span>
+              <input id="setting-api-port" type="number" min="1024" max="65535" />
+            </label>
+            <label class="field checkbox-field">
+              <input id="setting-debug-overlay" type="checkbox" />
+              <span>Live2Dパラメータ &amp; HitArea表示</span>
+            </label>
+          </div>
+
+          <div class="settings-hint">
+            <div>操作: <b>左クリック</b> 会話切替 / <b>頭・耳ドラッグ</b> なでなで / <b>ほっぺ・尻尾</b> 反応 / <b>右ドラッグ</b> 移動</div>
+            <div id="local-api-url-hint">Local API: <code>http://127.0.0.1:49152/state</code></div>
+          </div>
+
+          <div class="settings-footer">
+            <button id="settings-idle-btn" type="button" class="secondary-btn">待機モーション</button>
+            <button id="settings-test-btn" type="button" class="secondary-btn">状態テスト</button>
+            <button id="settings-save-btn" type="button" class="primary-btn">保存</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Optional Live2D Parameter & HitArea Debug Overlay -->
+      <div id="debug-panel" class="debug-panel hidden">
+        <div class="debug-title">Live2D Param Bridge</div>
+        <pre id="debug-output"></pre>
+      </div>
+    </div>
+
+    <!-- Optional: drop official Live2D Cubism 4 Core into public/live2d/live2dcubismcore.min.js -->
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

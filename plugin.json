@@ -1,0 +1,18 @@
+{
+  "name": "virtual-gemini",
+  "displayName": "Virtual Gemini",
+  "version": "0.1.0",
+  "description": "Live2D/2.5D desktop mascot companion for Antigravity: reacts in real time to thinking, approval waits, errors, and completions via local HTTP/WebSocket API and lifecycle hooks.",
+  "logo": "assets/logo.png",
+  "author": {
+    "name": "holmesfems",
+    "url": "https://github.com/holmesfems"
+  },
+  "homepage": "https://github.com/holmesfems/gemini-desktop-pet",
+  "repository": "https://github.com/holmesfems/gemini-desktop-pet",
+  "suggestedPrompts": [
+    "Launch Virtual Gemini desktop mascot and verify local API connection",
+    "Send a waiting_approval reaction with a custom bubble message to Virtual Gemini",
+    "Check Virtual Gemini health status and current mascot state"
+  ]
+}

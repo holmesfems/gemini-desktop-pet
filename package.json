@@ -1,0 +1,26 @@
+{
+  "name": "virtual-gemini",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Live2D desktop mascot with tactile petting physics, Gemini quick-chat, and Antigravity local state API",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "tauri": "tauri",
+    "install:plugin": "node scripts/install-agy-plugin.mjs"
+  },
+  "dependencies": {
+    "@google/genai": "^1.0.0",
+    "@tauri-apps/api": "^2.2.0",
+    "pixi.js": "^7.4.2"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.2.0",
+    "typescript": "^5.7.3",
+    "vite": "^6.1.0",
+    "vitest": "^3.0.5"
+  }
+}

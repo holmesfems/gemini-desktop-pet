@@ -1,0 +1,27 @@
+[package]
+name = "virtual-gemini"
+version = "0.1.0"
+description = "Virtual Gemini - Live2D Desktop Mascot with Petting Physics, Gemini Quick-Chat & Antigravity Local API"
+authors = ["Virtual Gemini"]
+edition = "2021"
+
+[lib]
+name = "virtual_gemini_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net"] }
+axum = { version = "0.8", features = ["ws"] }
+tower-http = { version = "0.6", features = ["cors"] }
+futures-util = "0.3"
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"
+tokio-tungstenite = "0.26"

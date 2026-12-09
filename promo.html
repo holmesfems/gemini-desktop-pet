@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1280, initial-scale=1.0" />
+    <title>Virtual Gemini Promo Stage</title>
+  </head>
+  <body>
+    <div id="stage">
+      <!-- Cosmic desktop backdrop -->
+      <div class="desktop-bg">
+        <div class="bg-orb orb-1"></div>
+        <div class="bg-orb orb-2"></div>
+        <div class="bg-grid"></div>
+      </div>
+
+      <!-- Mock IDE / Antigravity Desktop Window -->
+      <div class="ide-window" id="ide-window">
+        <div class="ide-titlebar">
+          <div class="traffic-lights">
+            <span class="tl tl-r"></span>
+            <span class="tl tl-y"></span>
+            <span class="tl tl-g"></span>
+          </div>
+          <span class="ide-title">gemini-desktop-pet — Antigravity Workspace</span>
+          <span class="ide-badge">Rust + Tauri v2</span>
+        </div>
+
+        <div class="ide-body">
+          <div class="ide-sidebar">
+            <div class="sb-section">EXPLORER</div>
+            <div class="sb-item">▾ src-tauri</div>
+            <div class="sb-item indent active">state_server.rs</div>
+            <div class="sb-item indent">cursor_tracker.rs</div>
+            <div class="sb-item">▾ src/pet</div>
+            <div class="sb-item indent">layeredSpriteAvatar.ts</div>
+            <div class="sb-item indent">pettingEngine.ts</div>
+            <div class="sb-item indent">idleBehaviors.ts</div>
+            <div class="sb-item">▾ public/avatar</div>
+            <div class="sb-item indent">12 PNG layers ✦</div>
+          </div>
+
+          <div class="ide-editor-col">
+            <div class="ide-tabs">
+              <div class="ide-tab active">state_server.rs</div>
+              <div class="ide-tab">pettingEngine.ts</div>
+              <div class="ide-tab">layeredSpriteAvatar.ts</div>
+            </div>
+            <pre class="ide-code"><code><span class="kw">pub async fn</span> <span class="fn">post_state_handler</span>(
+    <span class="ty">State</span>(hub): <span class="ty">State</span>&lt;<span class="ty">StateHub</span>&gt;,
+    <span class="ty">Json</span>(payload): <span class="ty">Json</span>&lt;<span class="ty">StateUpdateRequest</span>&gt;,
+) -&gt; (<span class="ty">StatusCode</span>, <span class="ty">Json</span>&lt;<span class="ty">StateSnapshot</span>&gt;) {
+    <span class="cm">// Antigravity からの状態更新を即座にマスコットへ配信</span>
+    <span class="kw">let</span> snapshot = hub.<span class="fn">apply_update</span>(payload).<span class="kw">await</span>;
+    (<span class="ty">StatusCode</span>::OK, <span class="ty">Json</span>(snapshot))
+}
+
+<span class="cm">// Transparent click-through &amp; 2.5D Spring Petting Rig</span>
+<span class="kw">let</span> addr = <span class="fn">spawn_local_server</span>(hub, <span class="num">49152</span>).<span class="kw">await</span>?;</code></pre>
+
+            <div class="ide-terminal" id="ide-terminal">
+              <div class="term-header">
+                <span class="term-dot"></span>
+                <span>LOCAL API TERMINAL — 127.0.0.1:49152</span>
+              </div>
+              <pre class="term-body" id="term-body">$ virtual-gemini --port 49152
+[OK] Local Antigravity API listening on http://127.0.0.1:49152
+[OK] Click-through cursor tracker active (50Hz)</pre>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Compact Gemini Chat Drawer (Scene 2) -->
+      <div class="promo-chat hidden" id="promo-chat">
+        <div class="chat-hdr">
+          <span class="sparkle">✦</span>
+          <span class="chat-name">Virtual Gemini</span>
+          <span class="chat-pill" id="chat-pill">Ready</span>
+        </div>
+        <div class="chat-msgs" id="chat-msgs"></div>
+        <div class="chat-bar">
+          <div class="chat-input-box" id="chat-input-box"></div>
+          <div class="chat-send-icon">➤</div>
+        </div>
+      </div>
+
+      <!-- End Card Overlay (Scene 4) -->
+      <div class="end-card hidden" id="end-card">
+        <div class="end-badge">✦ DESKTOP AI COMPANION</div>
+        <h1 class="end-title">Virtual Gemini</h1>
+        <p class="end-sub">デスクトップの隅で「なでなで」＆即相談できる<br />AI エージェント連動マスコット</p>
+        <div class="end-chips">
+          <span>透過クリックスルー</span>
+          <span>2.5D なで物理</span>
+          <span>Gemini ストリーミング会話</span>
+          <span>Antigravity ローカルAPI</span>
+        </div>
+        <div class="end-stack">Tauri v2 · Rust · TypeScript · PixiJS · Nano Banana 3</div>
+      </div>
+
+      <!-- Live PixiJS 2.5D Avatar Canvas -->
+      <canvas id="promo-canvas" width="1280" height="720"></canvas>
+
+      <!-- Floating Speech Bubble -->
+      <div class="promo-bubble hidden" id="promo-bubble">
+        <div class="bubble-hdr">
+          <span class="b-dot state-idle" id="bubble-dot"></span>
+          <span class="b-label" id="bubble-label">Virtual Gemini</span>
+        </div>
+        <div class="bubble-text" id="bubble-text"></div>
+      </div>
+
+      <!-- Kinetic Feature Caption Banner (X/Twitter mute-friendly!) -->
+      <div class="caption-wrap" id="caption-wrap">
+        <div class="caption-kicker" id="caption-kicker">✦ VIRTUAL GEMINI</div>
+        <div class="caption-main" id="caption-main">デスクトップの隅に住む AI 相棒、作った</div>
+      </div>
+
+      <!-- Progress bar along very bottom -->
+      <div class="progress-track">
+        <div class="progress-fill" id="progress-fill"></div>
+      </div>
+
+      <!-- Animated Cursor & Click Ripple -->
+      <div class="click-ripple hidden" id="click-ripple"></div>
+      <div class="promo-cursor hidden" id="promo-cursor">
+        <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+          <path
+            d="M5 3L25 14.5L15.5 17.5L11.5 27L5 3Z"
+            fill="#FFFFFF"
+            stroke="#1A1838"
+            stroke-width="2.2"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </div>
+    </div>
+
+    <script type="module" src="/src/promo/promoMain.ts"></script>
+  </body>
+</html>
