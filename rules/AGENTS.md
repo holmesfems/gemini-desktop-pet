@@ -1,4 +1,12 @@
 # Virtual Gemini Plugin Rules
 
-- Lifecycle hooks automatically mirror Antigravity `thinking`, `error`, and `success` states to the local Virtual Gemini desktop mascot (`http://127.0.0.1:49152/state`).
-- If the user asks to notify or react through Virtual Gemini, send a concise `POST /state` JSON payload (`state`, optional short `message`, optional `duration_ms`) and treat connection-refused errors as non-fatal (the mascot app may simply be closed).
+## 作業前の一言報告（チャット＆マスコット連動）
+- 実装（ファイル編集・新規作成・削除）、ビルド／テスト等のコマンド実行、または作業フェーズの切り替えに入る**直前**に、ユーザー向けの簡潔な一言報告（1文・20〜50文字程度）をチャット本文に出力してからツールを呼び出す。
+  - 例: `これから scripts/agy-hook.mjs に作業前報告のフックを追加します。`
+  - 例: `実装が終わったので、テストを実行して動作確認します。`
+- 細かな調査ツール（ファイル閲覧・検索など）の連打ごとに毎回報告する必要はなく、作業の節目（調査 → 実装 → 検証 など）ごとに1回簡潔に伝える。
+- `update_focus` や `update_steps` を使う際も、Virtual Gemini の吹き出しにそのまま表示されて分かりやすい簡潔な日本語フレーズを優先する。
+
+## Virtual Gemini ローカル状態連動
+- ライフサイクルフック（`SessionStart`, `PreInvocation`, `PreToolUse`, `PostToolUse`, `Stop`）が自動で Virtual Gemini デスクトップマスコット（`http://127.0.0.1:49152/state`）に作業内容・状態を同期する。
+- ユーザーから明示的にカスタムリアクションや通知を求められた場合のみ、`POST /state` に簡潔な JSON（`state`、任意の短い `message`、任意の `duration_ms`）を送信し、接続拒否エラー（アプリ未起動）は無視して作業を継続する。

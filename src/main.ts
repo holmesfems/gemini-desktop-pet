@@ -10,18 +10,29 @@ import type {
   AntigravityState,
   AppConfig,
   AvatarParamFrame,
+  ChatBackend,
   HitRect,
   StateSnapshot,
 } from "./pet/types";
-import { GeminiChatService } from "./services/geminiClient";
 import {
+  DEFAULT_GEMINI_MODEL,
+  GeminiChatService,
+  type ChatTurn,
+  formatGeminiError,
+  normalizeGeminiModel,
+} from "./services/geminiClient";
+import {
+  clearAgyChat,
   getRuntimeInfo,
+  isTauriEnvironment,
+  onAgyChatChunk,
   onAntigravityState,
   onGlobalCursor,
   onTrayOpenSettings,
   onTrayToggleChat,
   pushLocalState,
   saveConfig,
+  sendAgyChat,
   setPointerCapture,
   startWindowDrag,
   stopWindowDrag,
@@ -62,11 +73,17 @@ class VirtualGeminiApp {
   private readonly settingsSaveBtn = document.getElementById("settings-save-btn") as HTMLButtonElement;
   private readonly settingsTestBtn = document.getElementById("settings-test-btn") as HTMLButtonElement;
   private readonly settingsIdleBtn = document.getElementById("settings-idle-btn") as HTMLButtonElement;
+  private readonly inputChatBackend = document.getElementById("setting-chat-backend") as HTMLSelectElement;
+  private readonly fieldAgyModel = document.getElementById("field-agy-model") as HTMLLabelElement;
+  private readonly fieldGeminiApiKey = document.getElementById("field-gemini-api-key") as HTMLLabelElement;
+  private readonly fieldGeminiModel = document.getElementById("field-gemini-model") as HTMLLabelElement;
+  private readonly inputAgyModel = document.getElementById("setting-agy-model") as HTMLInputElement;
   private readonly inputApiKey = document.getElementById("setting-api-key") as HTMLInputElement;
   private readonly inputModel = document.getElementById("setting-model") as HTMLInputElement;
   private readonly inputLive2dPath = document.getElementById("setting-live2d-path") as HTMLInputElement;
   private readonly inputApiPort = document.getElementById("setting-api-port") as HTMLInputElement;
   private readonly inputDebugOverlay = document.getElementById("setting-debug-overlay") as HTMLInputElement;
+  private readonly agyCliHint = document.getElementById("agy-cli-hint") as HTMLElement;
   private readonly envKeyHint = document.getElementById("env-key-hint") as HTMLElement;
   private readonly localApiUrlHint = document.getElementById("local-api-url-hint") as HTMLDivElement;
 
@@ -83,14 +100,24 @@ class VirtualGeminiApp {
     window_x: null,
     window_y: null,
     api_port: 49152,
+    chat_backend: "agy_cli",
+    agy_model: null,
     gemini_api_key: null,
-    gemini_model: "gemini-2.5-flash",
+    gemini_model: DEFAULT_GEMINI_MODEL,
     live2d_model_path: null,
     show_debug_overlay: false,
   };
+  private hasAgyCli = false;
   private envHasKey = false;
   private effectiveApiKey: string | null = null;
   private activeApiPort = 49152;
+  private chatHistory: ChatTurn[] = [];
+  private activeAgyStream: {
+    requestId: string;
+    accumulated: string;
+    onDelta: (accumulated: string) => void;
+    onStatus: (label: string) => void;
+  } | null = null;
 
   private isSending = false;
   private speechHideTimer: number | null = null;
@@ -158,7 +185,12 @@ class VirtualGeminiApp {
 
   public async init(): Promise<void> {
     const info = await getRuntimeInfo();
-    this.config = info.config;
+    this.config = {
+      ...info.config,
+      chat_backend: info.config.chat_backend === "gemini_api" ? "gemini_api" : "agy_cli",
+      gemini_model: normalizeGeminiModel(info.config.gemini_model),
+    };
+    this.hasAgyCli = info.has_agy_cli;
     this.envHasKey = info.has_env_api_key;
     this.effectiveApiKey = info.effective_api_key;
     this.activeApiPort = info.api_port;
@@ -173,6 +205,17 @@ class VirtualGeminiApp {
       await this.loadAvatarFromPath(null);
     }
 
+    await onAgyChatChunk((chunk) => {
+      const active = this.activeAgyStream;
+      if (!active || active.requestId !== chunk.request_id) return;
+      if (chunk.status_hint) {
+        active.onStatus(chunk.status_hint);
+      }
+      if (chunk.delta) {
+        active.accumulated += chunk.delta;
+        active.onDelta(active.accumulated);
+      }
+    });
     await onAntigravityState((snapshot) => this.handleAntigravityState(snapshot));
     await onGlobalCursor((pos) => {
       const normX = (pos.x - AVATAR_ANCHOR_X) / 260;
@@ -285,7 +328,9 @@ class VirtualGeminiApp {
     this.speechCloseBtn.addEventListener("click", () => this.hideSpeechBubble());
     this.chatCloseBtn.addEventListener("click", () => this.setChatVisible(false));
     this.chatClearBtn.addEventListener("click", () => {
+      this.chatHistory = [];
       this.gemini.clearHistory();
+      void clearAgyChat();
       this.renderChatHistory();
       this.showSpeechBubble("idle", "会話履歴をリセットしたよ！", 2000);
     });
@@ -295,6 +340,7 @@ class VirtualGeminiApp {
     this.settingsSaveBtn.addEventListener("click", () => void this.handleSaveSettings());
     this.settingsTestBtn.addEventListener("click", () => void this.handleTestStateCycle());
     this.settingsIdleBtn.addEventListener("click", () => this.handlePreviewIdleMotion());
+    this.inputChatBackend.addEventListener("change", () => this.syncBackendFieldVisibility());
 
     this.chatInput.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
@@ -327,13 +373,45 @@ class VirtualGeminiApp {
 
     try {
       let lipPulse = 0;
-      const finalReply = await this.gemini.sendMessageStream(text, (accumulated) => {
+      const onStreamText = (accumulated: string) => {
         assistantBubble.textContent = accumulated;
         this.speechContent.textContent = accumulated;
         this.scrollChatBottom();
         lipPulse = (lipPulse + 1) % 4;
         this.petting.setSpeechMouth(lipPulse === 0 ? 0.65 : 0.3);
-      });
+      };
+
+      let finalReply: string;
+      if (this.config.chat_backend === "agy_cli" && isTauriEnvironment()) {
+        const requestId = `agy-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        this.activeAgyStream = {
+          requestId,
+          accumulated: "",
+          onDelta: onStreamText,
+          onStatus: (label) => {
+            this.apiStatusBadge.textContent = label;
+            if (!this.activeAgyStream?.accumulated) {
+              assistantBubble.textContent = label;
+              this.speechContent.textContent = label;
+            }
+          },
+        };
+        try {
+          finalReply = await sendAgyChat(requestId, text, this.config.agy_model);
+        } finally {
+          this.activeAgyStream = null;
+        }
+      } else {
+        finalReply = await this.gemini.sendMessageStream(text, (accumulated) => {
+          onStreamText(accumulated);
+        });
+      }
+
+      this.chatHistory.push({ role: "user", text });
+      this.chatHistory.push({ role: "model", text: finalReply });
+      if (this.chatHistory.length > 24) {
+        this.chatHistory = this.chatHistory.slice(-24);
+      }
 
       assistantBubble.textContent = finalReply;
       this.petting.setSpeechMouth(0);
@@ -345,7 +423,7 @@ class VirtualGeminiApp {
         }
       }, 1800);
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = formatGeminiError(err);
       assistantBubble.className = "chat-msg error";
       assistantBubble.textContent = message;
       this.petting.setSpeechMouth(0);
@@ -354,13 +432,15 @@ class VirtualGeminiApp {
     } finally {
       this.isSending = false;
       this.chatSendBtn.disabled = false;
-      this.apiStatusBadge.textContent = this.gemini.hasApiKey() ? "Ready" : "No Key";
+      this.updateApiStatusBadge();
       this.scrollChatBottom();
       this.scheduleSyncInteractiveRects();
     }
   }
 
   private handleAntigravityState(snapshot: StateSnapshot): void {
+    // Ignore background hook updates while actively streaming a direct chat reply
+    if (this.isSending) return;
     this.petting.setAntigravityState(snapshot.state);
 
     if (snapshot.message) {
@@ -407,11 +487,16 @@ class VirtualGeminiApp {
 
   private async handleSaveSettings(): Promise<void> {
     const prevLive2dPath = this.config.live2d_model_path ?? "";
+    const prevAgyModel = this.config.agy_model ?? "";
     const parsedPort = Number.parseInt(this.inputApiPort.value, 10);
+    const selectedBackend: ChatBackend =
+      this.inputChatBackend.value === "gemini_api" ? "gemini_api" : "agy_cli";
     const updated: AppConfig = {
       ...this.config,
+      chat_backend: selectedBackend,
+      agy_model: this.inputAgyModel.value.trim() || null,
       gemini_api_key: this.inputApiKey.value.trim() || null,
-      gemini_model: this.inputModel.value.trim() || "gemini-2.5-flash",
+      gemini_model: normalizeGeminiModel(this.inputModel.value),
       live2d_model_path: this.inputLive2dPath.value.trim() || null,
       api_port: Number.isFinite(parsedPort) && parsedPort >= 1024 ? parsedPort : 49152,
       show_debug_overlay: this.inputDebugOverlay.checked,
@@ -419,9 +504,13 @@ class VirtualGeminiApp {
 
     this.config = await saveConfig(updated);
     const info = await getRuntimeInfo();
+    this.hasAgyCli = info.has_agy_cli;
     this.effectiveApiKey = info.effective_api_key;
     this.gemini.configure(this.effectiveApiKey, this.config.gemini_model);
-    this.apiStatusBadge.textContent = this.gemini.hasApiKey() ? "Ready" : "No Key";
+    if ((this.config.agy_model ?? "") !== prevAgyModel) {
+      await clearAgyChat();
+    }
+    this.updateApiStatusBadge();
     this.applyDebugOverlay(this.config.show_debug_overlay);
 
     if ((this.config.live2d_model_path ?? "") !== prevLive2dPath) {
@@ -432,15 +521,35 @@ class VirtualGeminiApp {
     this.showSpeechBubble("success", "設定を保存したよ✦", 2400);
   }
 
+  private updateApiStatusBadge(): void {
+    if (this.config.chat_backend === "agy_cli" && isTauriEnvironment()) {
+      this.apiStatusBadge.textContent = this.hasAgyCli ? "agy" : "No agy";
+    } else {
+      this.apiStatusBadge.textContent = this.gemini.hasApiKey() ? "Ready" : "No Key";
+    }
+  }
+
+  private syncBackendFieldVisibility(): void {
+    const isAgy = this.inputChatBackend.value === "agy_cli";
+    this.fieldAgyModel.classList.toggle("hidden", !isAgy);
+    this.fieldGeminiApiKey.classList.toggle("hidden", isAgy);
+    this.fieldGeminiModel.classList.toggle("hidden", isAgy);
+    this.scheduleSyncInteractiveRects();
+  }
+
   private syncSettingsForm(): void {
+    this.inputChatBackend.value = this.config.chat_backend || "agy_cli";
+    this.inputAgyModel.value = this.config.agy_model ?? "";
     this.inputApiKey.value = this.config.gemini_api_key ?? "";
-    this.inputModel.value = this.config.gemini_model || "gemini-2.5-flash";
+    this.inputModel.value = normalizeGeminiModel(this.config.gemini_model);
     this.inputLive2dPath.value = this.config.live2d_model_path ?? "";
     this.inputApiPort.value = String(this.config.api_port || 49152);
     this.inputDebugOverlay.checked = Boolean(this.config.show_debug_overlay);
+    this.agyCliHint.textContent = this.hasAgyCli ? "(agy 検出済)" : "(agy 未検出)";
     this.envKeyHint.textContent = this.envHasKey ? "(環境変数 GEMINI_API_KEY 検出済)" : "";
     this.localApiUrlHint.innerHTML = `Local API: <code>http://127.0.0.1:${this.activeApiPort}/state</code> / <code>ws://127.0.0.1:${this.activeApiPort}/ws</code>`;
-    this.apiStatusBadge.textContent = this.gemini.hasApiKey() ? "Ready" : "No Key";
+    this.syncBackendFieldVisibility();
+    this.updateApiStatusBadge();
   }
 
   private applyDebugOverlay(visible: boolean): void {
@@ -533,7 +642,7 @@ class VirtualGeminiApp {
 
   private renderChatHistory(): void {
     this.chatMessages.innerHTML = "";
-    const history = this.gemini.getHistory();
+    const history = this.chatHistory;
     if (history.length === 0) {
       const empty = document.createElement("div");
       empty.className = "chat-empty";

@@ -56,13 +56,26 @@
 
         <div class="settings-body">
           <label class="field">
+            <span class="field-label">Chat Backend <small id="agy-cli-hint"></small></span>
+            <select id="setting-chat-backend">
+              <option value="agy_cli">Antigravity CLI (agy -p / APIキー不要)</option>
+              <option value="gemini_api">Gemini API (@google/genai)</option>
+            </select>
+          </label>
+
+          <label id="field-agy-model" class="field">
+            <span class="field-label">agy Model <small>(任意・空欄で既定モデル)</small></span>
+            <input id="setting-agy-model" type="text" placeholder="空欄 = agy 既定 (例: gemini-4-hydrogen-low)" />
+          </label>
+
+          <label id="field-gemini-api-key" class="field">
             <span class="field-label">Gemini API Key <small id="env-key-hint"></small></span>
             <input id="setting-api-key" type="password" placeholder="環境変数 GEMINI_API_KEY を使用中またはここに入力" />
           </label>
 
-          <label class="field">
+          <label id="field-gemini-model" class="field">
             <span class="field-label">Gemini Model</span>
-            <input id="setting-model" type="text" placeholder="gemini-2.5-flash" />
+            <input id="setting-model" type="text" placeholder="gemini-3.5-flash-lite" />
           </label>
 
           <label class="field">

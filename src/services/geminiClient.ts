@@ -12,14 +12,71 @@ const SYSTEM_INSTRUCTION = [
   "ユーザーの言語（主に日本語）に合わせて返答してください。",
 ].join("\n");
 
+export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
+
+const DEPRECATED_DEFAULT_MODELS = new Set([
+  "gemini-2.5-flash",
+  "models/gemini-2.5-flash",
+]);
+
+export function normalizeGeminiModel(model?: string | null): string {
+  const trimmed = model?.trim() ?? "";
+  if (!trimmed || DEPRECATED_DEFAULT_MODELS.has(trimmed)) {
+    return DEFAULT_GEMINI_MODEL;
+  }
+  return trimmed;
+}
+
+export function formatGeminiError(err: unknown): string {
+  let text = err instanceof Error ? err.message : String(err);
+  let code: number | undefined;
+  let status: string | undefined;
+
+  for (let depth = 0; depth < 3; depth += 1) {
+    const trimmed = text.trim();
+    if (!trimmed.startsWith("{")) break;
+    try {
+      const parsed = JSON.parse(trimmed) as {
+        error?: { message?: unknown; code?: unknown; status?: unknown };
+        message?: unknown;
+        code?: unknown;
+        status?: unknown;
+      };
+      const container = parsed.error ?? parsed;
+      if (typeof container.code === "number") code = container.code;
+      if (typeof container.status === "string" && container.status.trim()) {
+        status = container.status.trim();
+      }
+      if (typeof container.message === "string" && container.message.trim()) {
+        text = container.message.trim();
+        continue;
+      }
+      break;
+    } catch {
+      break;
+    }
+  }
+
+  const prefixParts = [
+    code !== undefined ? String(code) : "",
+    status ?? "",
+  ].filter(Boolean);
+
+  return prefixParts.length > 0 ? `[${prefixParts.join(" ")}] ${text}` : text;
+}
+
 export class GeminiChatService {
   private apiKey: string | null = null;
-  private model = "gemini-2.5-flash";
+  private model = DEFAULT_GEMINI_MODEL;
   private history: ChatTurn[] = [];
 
   public configure(apiKey: string | null, model: string): void {
     this.apiKey = apiKey?.trim() || null;
-    this.model = model.trim() || "gemini-2.5-flash";
+    this.model = normalizeGeminiModel(model);
+  }
+
+  public getModel(): string {
+    return this.model;
   }
 
   public hasApiKey(): boolean {

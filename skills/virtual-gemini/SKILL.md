@@ -7,7 +7,7 @@ description: Control and sync with the Virtual Gemini desktop mascot app over it
 
 Virtual Gemini is a transparent, always-on-top Tauri v2 + PixiJS 2.5D/Live2D desktop mascot that listens on `http://127.0.0.1:49152` (overridable via `VIRTUAL_GEMINI_PORT`).
 
-When this plugin is enabled, lifecycle hooks (`hooks.json` -> `scripts/agy-hook.mjs`) automatically sync `SessionStart`, `PreInvocation`, `PostToolUse` errors, and `Stop` completions to Virtual Gemini.
+When this plugin is enabled, lifecycle hooks (`hooks.json` -> `scripts/agy-hook.mjs`) automatically sync `SessionStart`, `PreInvocation`, `PreToolUse` milestone reports (file edits/writes, build/test/dev commands, `update_focus`/`update_steps`, `ask_question`), `PostToolUse` errors, and `Stop` completions to Virtual Gemini.
 
 Use this skill when the user explicitly asks to launch Virtual Gemini, test the connection, or send custom reactions / approval alerts.
 
