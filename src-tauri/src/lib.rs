@@ -1,7 +1,9 @@
+pub mod agy_chat;
 pub mod config;
 pub mod cursor_tracker;
 pub mod state_server;
 
+use agy_chat::{find_agy_binary, AgyChatRequest, AgyChatSession};
 use config::AppConfig;
 use cursor_tracker::{CursorTracker, HitRect};
 use serde::Serialize;
@@ -19,11 +21,13 @@ struct AppRuntime {
     config: Mutex<AppConfig>,
     tracker: CursorTracker,
     hub: StateHub,
+    agy_chat: AgyChatSession,
 }
 
 #[derive(Debug, Clone, Serialize)]
 struct RuntimeInfo {
     api_port: u16,
+    has_agy_cli: bool,
     has_env_api_key: bool,
     effective_api_key: Option<String>,
     config: AppConfig,
@@ -39,6 +43,7 @@ async fn get_runtime_info(runtime: State<'_, Arc<AppRuntime>>) -> Result<Runtime
     let port = runtime.hub.bound_port().await;
     Ok(RuntimeInfo {
         api_port: if port > 0 { port } else { cfg.effective_port() },
+        has_agy_cli: find_agy_binary().is_some(),
         has_env_api_key: AppConfig::has_env_api_key(),
         effective_api_key: cfg.effective_api_key(),
         config: cfg,
@@ -56,6 +61,12 @@ fn save_config(
         .map_err(|_| "config lock poisoned".to_string())?;
     // Preserve persisted window coordinates if the settings payload omits them.
     let mut merged = new_config;
+    merged.chat_backend = config::normalize_chat_backend(&merged.chat_backend);
+    merged.agy_model = merged
+        .agy_model
+        .map(|m| m.trim().to_string())
+        .filter(|m| !m.is_empty());
+    merged.gemini_model = config::normalize_gemini_model(&merged.gemini_model);
     if merged.window_x.is_none() {
         merged.window_x = guard.window_x;
     }
@@ -131,12 +142,34 @@ async fn get_current_state(runtime: State<'_, Arc<AppRuntime>>) -> Result<StateS
     Ok(runtime.hub.current().await)
 }
 
+#[tauri::command]
+async fn send_agy_chat(
+    req: AgyChatRequest,
+    app: AppHandle,
+    runtime: State<'_, Arc<AppRuntime>>,
+) -> Result<String, String> {
+    let runtime = runtime.inner().clone();
+    runtime
+        .agy_chat
+        .send_message(req, |chunk| {
+            let _ = app.emit("agy-chat-chunk", chunk);
+        })
+        .await
+}
+
+#[tauri::command]
+async fn clear_agy_chat(runtime: State<'_, Arc<AppRuntime>>) -> Result<(), String> {
+    runtime.agy_chat.clear().await;
+    Ok(())
+}
+
 fn position_bottom_right(window: &WebviewWindow) {
     let monitor = window
-        .current_monitor()
+        .primary_monitor()
         .ok()
         .flatten()
-        .or_else(|| window.primary_monitor().ok().flatten());
+        .or_else(|| window.current_monitor().ok().flatten())
+        .or_else(|| window.available_monitors().ok().and_then(|m| m.into_iter().next()));
 
     if let Some(m) = monitor {
         let work = m.work_area();
@@ -148,17 +181,45 @@ fn position_bottom_right(window: &WebviewWindow) {
     }
 }
 
-fn restore_or_default_position(window: &WebviewWindow, cfg: &AppConfig) {
-    if let (Some(x), Some(y)) = (cfg.window_x, cfg.window_y) {
-        // Basic sanity clamp so a disconnected monitor doesn't strand the mascot off-screen.
-        let clamped_x = x.clamp(-200, 7680);
-        let clamped_y = y.clamp(-100, 4320);
-        let _ = window.set_position(Position::Physical(PhysicalPosition::new(
-            clamped_x, clamped_y,
-        )));
-    } else {
-        position_bottom_right(window);
+fn is_mascot_visible_on_monitors(
+    x: i32,
+    y: i32,
+    win_w: u32,
+    win_h: u32,
+    monitors: &[(i32, i32, u32, u32)],
+) -> bool {
+    if monitors.is_empty() {
+        return false;
     }
+    // The mascot avatar sits on the right-center of the 660x470 transparent window.
+    let anchor_x = x + ((win_w as i32) * 3) / 4;
+    let anchor_y = y + (win_h as i32) / 2;
+    monitors.iter().any(|&(mx, my, mw, mh)| {
+        anchor_x >= mx && anchor_x <= mx + mw as i32 && anchor_y >= my && anchor_y <= my + mh as i32
+    })
+}
+
+fn restore_or_default_position(window: &WebviewWindow, cfg: &AppConfig) -> Option<(i32, i32)> {
+    let win_size = window.outer_size().unwrap_or(tauri::PhysicalSize::new(660, 470));
+    let monitors: Vec<(i32, i32, u32, u32)> = window
+        .available_monitors()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|m| {
+            let work = m.work_area();
+            (work.position.x, work.position.y, work.size.width, work.size.height)
+        })
+        .collect();
+
+    if let (Some(x), Some(y)) = (cfg.window_x, cfg.window_y) {
+        if is_mascot_visible_on_monitors(x, y, win_size.width, win_size.height, &monitors) {
+            let _ = window.set_position(Position::Physical(PhysicalPosition::new(x, y)));
+            return None;
+        }
+    }
+
+    position_bottom_right(window);
+    window.outer_position().ok().map(|p| (p.x, p.y))
 }
 
 fn setup_tray(app: &AppHandle, runtime: Arc<AppRuntime>) -> tauri::Result<()> {
@@ -247,6 +308,7 @@ pub fn run() {
                 .app_config_dir()
                 .unwrap_or_else(|_| PathBuf::from("."));
             let config_path = config_dir.join("config.json");
+            let agy_sandbox_dir = config_dir.join("agy-chat");
             let loaded_config = AppConfig::load_from_path(&config_path);
             let preferred_port = loaded_config.effective_port();
 
@@ -261,12 +323,19 @@ pub fn run() {
                 config: Mutex::new(loaded_config.clone()),
                 tracker: tracker.clone(),
                 hub: hub.clone(),
+                agy_chat: AgyChatSession::new(agy_sandbox_dir),
             });
 
             app.manage(runtime.clone());
 
             if let Some(window) = app.get_webview_window("main") {
-                restore_or_default_position(&window, &loaded_config);
+                if let Some((rx, ry)) = restore_or_default_position(&window, &loaded_config) {
+                    if let Ok(mut guard) = runtime.config.lock() {
+                        guard.window_x = Some(rx);
+                        guard.window_y = Some(ry);
+                        let _ = guard.save_to_path(&runtime.config_path);
+                    }
+                }
                 // Start with click-through disabled until frontend reports exact mascot HitRects.
                 let _ = window.set_ignore_cursor_events(false);
                 tracker.spawn(window);
@@ -297,8 +366,29 @@ pub fn run() {
             stop_window_drag,
             reset_window_position,
             push_local_state,
-            get_current_state
+            get_current_state,
+            send_agy_chat,
+            clear_agy_chat
         ])
         .run(tauri::generate_context!())
         .expect("error while running Virtual Gemini");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detects_offscreen_and_portrait_monitor_positions() {
+        let monitors = vec![
+            (0, 0, 2560, 1392),
+            (2560, -1117, 1440, 2512),
+        ];
+        // Off-screen below monitors (e.g. y = 3051) should be rejected.
+        assert!(!is_mascot_visible_on_monitors(1156, 3051, 660, 470, &monitors));
+        // Bottom-right of primary monitor is visible.
+        assert!(is_mascot_visible_on_monitors(1888, 910, 660, 470, &monitors));
+        // Upper area of negative-Y portrait monitor is also visible.
+        assert!(is_mascot_visible_on_monitors(2900, -900, 660, 470, &monitors));
+    }
 }

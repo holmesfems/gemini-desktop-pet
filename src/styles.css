@@ -395,7 +395,8 @@ body,
 
 .field input[type="text"],
 .field input[type="password"],
-.field input[type="number"] {
+.field input[type="number"],
+.field select {
   padding: 7px 9px;
   border-radius: 8px;
   border: 1px solid rgba(169, 178, 255, 0.28);
@@ -406,7 +407,17 @@ body,
   user-select: text;
 }
 
-.field input:focus {
+.field select {
+  cursor: pointer;
+}
+
+.field select option {
+  background: #1a1d3a;
+  color: var(--text-main);
+}
+
+.field input:focus,
+.field select:focus {
   border-color: var(--accent-cyan);
 }
 

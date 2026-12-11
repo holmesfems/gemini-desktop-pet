@@ -48,7 +48,8 @@ npm run install:plugin
 | Antigravity フック | Virtual Gemini のリアクション |
 | --- | --- |
 | `SessionStart` | `idle` — 起動あいさつ吹き出し |
-| `PreInvocation` | `thinking` — 考え中ポーズ＆シアン星回転 |
+| `PreInvocation` | `thinking` — 考え中ポーズ＆シアン星回転（直近の作業報告がある場合は上書きせず維持） |
+| `PreToolUse` (節目ツール) | `thinking` / `waiting_approval` — 編集・作成ファイル名、テスト／ビルド等の実行内容、フェーズ切替・確認待ちを一言報告 |
 | `PostToolUse` (エラー時) | `error` — `> <` 困り顔＋汗＋エラー通知 |
 | `Stop` (通常完了 / エラー / 中断) | `success` / `error` / `idle` — 完了ジャンプ＆キラキラ祝福 |
 

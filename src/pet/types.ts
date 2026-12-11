@@ -100,10 +100,14 @@ export interface AvatarParamFrame {
   idleMotion: IdleMotionFrameHint;
 }
 
+export type ChatBackend = "agy_cli" | "gemini_api";
+
 export interface AppConfig {
   window_x: number | null;
   window_y: number | null;
   api_port: number;
+  chat_backend: ChatBackend;
+  agy_model: string | null;
   gemini_api_key: string | null;
   gemini_model: string;
   live2d_model_path: string | null;
@@ -112,6 +116,7 @@ export interface AppConfig {
 
 export interface RuntimeInfo {
   api_port: number;
+  has_agy_cli: boolean;
   has_env_api_key: boolean;
   effective_api_key: string | null;
   config: AppConfig;
